@@ -9,6 +9,7 @@
     <application
         android:allowBackup="false"
         android:label="ABK - تنبيه السبيكر"
+        android:icon="@drawable/ic_abk_launcher"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
