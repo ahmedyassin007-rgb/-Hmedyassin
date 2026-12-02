@@ -37,7 +37,7 @@ class MonitorService : Service() {
                 lastSpeakerState = null
                 alertedThisCall = false
             }
-            handler.postDelayed(this, 700)
+            handler.postDelayed(this, 450)
         }
     }
 
@@ -58,34 +58,37 @@ class MonitorService : Service() {
         telephony = getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
         createChannel()
         startForeground(7, buildNotification("المراقبة نشطة"))
+        getSharedPreferences("abk", MODE_PRIVATE).edit().putBoolean("monitoring", true).apply()
         @Suppress("DEPRECATION")
         telephony.listen(callListener, PhoneStateListener.LISTEN_CALL_STATE)
         handler.post(poll)
     }
 
+    @Suppress("DEPRECATION")
     private fun isSpeakerSelected(): Boolean? {
+        // Legacy positive signal, where the device exposes it for the active call.
+        if (audio.isSpeakerphoneOn) return true
         if (Build.VERSION.SDK_INT >= 31) {
             val device = audio.communicationDevice
-            return device?.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+            if (device?.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) return true
+            if (device != null) return false
         }
         return null
     }
 
     private fun notifySpeakerOn() {
         val manager = getSystemService(NotificationManager::class.java)
-        manager.notify(8, buildNotification("تم رصد اختيار مكبر الصوت أثناء المكالمة"))
+        manager.notify(8, buildNotification("تم تشغيل مكبر الصوت أثناء المكالمة"))
     }
 
     private fun buildNotification(message: String): Notification {
-        val builder = if (Build.VERSION.SDK_INT >= 26) {
-            Notification.Builder(this, "abk_monitor")
-        } else {
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "abk_monitor") else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
-        return builder
-            .setContentTitle("ABK - تنبيه السبيكر")
+        return builder.setContentTitle("ABK - تنبيه السبيكر")
             .setContentText(message)
+            .setStyle(Notification.BigTextStyle().bigText(message))
             .setSmallIcon(android.R.drawable.ic_lock_silent_mode_off)
             .setOngoing(message == "المراقبة نشطة")
             .build()
@@ -93,11 +96,8 @@ class MonitorService : Service() {
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(
-                "abk_monitor",
-                "مراقبة مكبر الصوت",
-                NotificationManager.IMPORTANCE_HIGH
-            )
+            val channel = NotificationChannel("abk_monitor", "مراقبة مكبر الصوت", NotificationManager.IMPORTANCE_HIGH)
+            channel.description = "تنبيه عند رصد تشغيل مكبر الصوت أثناء المكالمة"
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
@@ -106,6 +106,7 @@ class MonitorService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(poll)
+        getSharedPreferences("abk", MODE_PRIVATE).edit().putBoolean("monitoring", false).apply()
         @Suppress("DEPRECATION")
         telephony.listen(callListener, PhoneStateListener.LISTEN_NONE)
         super.onDestroy()
